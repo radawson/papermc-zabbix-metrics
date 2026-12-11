@@ -1,0 +1,147 @@
+# papermc-zabbix-metrics
+
+Localhost metrics for a Paper 26.3 server, plus a Zabbix 7.0 template that polls them with agent 2.
+
+The plugin samples TPS, MSPT, players, worlds, and the JVM on the main thread, stores an immutable snapshot, and serves that snapshot on `127.0.0.1:9150`. HTTP requests never call Bukkit and never run on the server thread.
+
+## Requirements
+
+- Paper `26.3` (API `26.3.build.273-stable`)
+- Java 25 on the dedicated server
+- Zabbix 7.0 server and `zabbix-agent2` on the host
+- `curl` and Python 3 for the agent user parameters
+
+## Build
+
+```bash
+./gradlew test build
+```
+
+The plugin jar is `build/libs/papermc-zabbix-metrics-1.0.0.jar`. It has no runtime dependencies beyond the JDK and Paper.
+
+## Install the plugin
+
+Copy the jar into the server `plugins/` directory and restart Paper. The first start writes `plugins/PaperMCZabbixMetrics/config.yml`.
+
+```yaml
+bind-address: 127.0.0.1
+port: 9150
+sample-interval-seconds: 5
+```
+
+`9150` stays clear of BlueMap (`8100`/`8200`) and Minecraft (`25565`). The default bind address is loopback. The endpoint has no authentication, so leave it on localhost.
+
+Check it from the host:
+
+```bash
+curl -fsS http://127.0.0.1:9150/health
+curl -fsS http://127.0.0.1:9150/metrics
+```
+
+`/health` returns `{"status":"ok"}`. `/metrics` returns the latest snapshot. `onDisable` stops the HTTP server with `stop(0)` and shuts down its daemon executor, so a Paper stop does not wait on the listener.
+
+### Metrics JSON
+
+```json
+{
+  "status": "ok",
+  "timestamp_epoch_ms": 1700000000000,
+  "server_version": "Paper 26.3",
+  "minecraft_version": "1.21.11",
+  "uptime_seconds": 3600,
+  "tps": { "1m": 20.0, "5m": 19.95, "15m": 19.98 },
+  "mspt": { "avg": 12.4, "p95": 28.1 },
+  "players": { "online": 3, "max": 40 },
+  "worlds": [
+    { "name": "world", "loaded_chunks": 812, "entities": 240, "players": 3 }
+  ],
+  "total_loaded_chunks": 812,
+  "total_entities": 240,
+  "jvm": {
+    "heap_used_bytes": 1073741824,
+    "heap_committed_bytes": 2147483648,
+    "heap_max_bytes": 4294967296,
+    "heap_used_pct": 25.0,
+    "non_heap_used_bytes": 123456789,
+    "gc_total_count": 40,
+    "gc_total_time_ms": 850,
+    "gc": [{ "name": "G1 Young Generation", "count": 38, "time_ms": 700 }]
+  }
+}
+```
+
+MSPT uses `Bukkit.getTickTimes()`. Zero and negative slots (the unused part of Paper's sample) are dropped. `avg` is the mean of the remaining samples. `p95` is the nearest-rank percentile: sort the positive samples and take index `ceil(0.95 * n) - 1`. Both are milliseconds, rounded to 3 decimals. An empty sample is `0`.
+
+## Zabbix
+
+Files in `zabbix/`:
+
+| File | Role |
+| --- | --- |
+| `template_papermc_agent2.yaml` | Zabbix 7.0 template `PaperMC by Zabbix agent 2` |
+| `papermc.conf` | Agent 2 drop-in for `/etc/zabbix/zabbix_agent2.d/papermc.conf` |
+| `papermc-slp.py` | Server list ping of `127.0.0.1:25565` |
+
+On the Minecraft host:
+
+```bash
+sudo install -d /usr/local/lib/zabbix
+sudo install -m 0755 zabbix/papermc-slp.py /usr/local/lib/zabbix/papermc-slp.py
+sudo install -m 0644 zabbix/papermc.conf /etc/zabbix/zabbix_agent2.d/papermc.conf
+```
+
+Set `Timeout=5` (or higher) in `zabbix_agent2.conf`. The metrics command uses `curl --max-time 3`, and the default agent timeout is 3 seconds.
+
+Log items are active checks. `ServerActive` must point at the Zabbix server, and the agent user must be able to read `latest.log`. `systemctl show` is used for the unit restart count.
+
+```bash
+sudo systemctl restart zabbix-agent2
+```
+
+Import the template:
+
+1. In Zabbix 7.0, open **Data collection → Templates → Import**.
+2. Choose `zabbix/template_papermc_agent2.yaml`.
+3. Import it, then link **PaperMC by Zabbix agent 2** to the Minecraft host.
+
+The template expects an agent interface on that host. The TCP check runs on the Zabbix server against the host interface and `{$PAPERMC.PORT}`. The server list ping runs on the host, against localhost.
+
+### Macros
+
+| Macro | Default | Use |
+| --- | --- | --- |
+| `{$PAPERMC.SERVICE}` | `minecraft.service` | systemd unit |
+| `{$PAPERMC.DIR}` | `/home/papercraft/papermc` | server directory |
+| `{$PAPERMC.LOG}` | `{$PAPERMC.DIR}/logs/latest.log` | log file for watchdog, OOM, and error counts |
+| `{$PAPERMC.PORT}` | `25565` | TCP check from the Zabbix server |
+| `{$PAPERMC.TPS.WARN}` / `{$PAPERMC.TPS.HIGH}` | `18` / `15` | five-minute TPS |
+| `{$PAPERMC.MSPT.WARN}` / `{$PAPERMC.MSPT.HIGH}` | `45` / `50` | average MSPT, milliseconds |
+| `{$PAPERMC.HEAP.WARN}` | `85` | heap used, percent |
+
+### Items and triggers
+
+The master item `papermc.metrics` stores the JSON. Dependent items read TPS (1m/5m/15m), MSPT (avg/p95), players, totals, heap used/max/percent, GC count/time, and uptime. A discovery rule creates per-world chunk, entity, and player items from `$.worlds`.
+
+Host items cover `minecraft.service` state, restart count, TCP `25565`, server list ping, `latest.log` watchdog/OOM/error counts, and the `crash-reports/` file count.
+
+Triggers:
+
+- service `ActiveState` is not `active` (high)
+- server list ping `ok` is 0 (high; suppressed while the service is down)
+- TCP port is down (high; suppressed while the service is down)
+- TPS 5m below 18 (warning) and below 15 (high)
+- MSPT average above 45 ms (warning) and above 50 ms (high)
+- heap used above 85% (warning)
+- watchdog / overload line in `latest.log` (high)
+- `OutOfMemoryError` in `latest.log` (disaster)
+- metrics JSON has produced no TPS sample for 5 minutes (warning; suppressed while the service is down)
+
+World names are low-level discovery macros. A world name that contains a quote will not match the item JSONPath.
+
+## Layout
+
+```
+src/main/java/dev/radawson/zabbixmetrics/   plugin, sampler, JSON, HTTP server
+src/test/java/dev/radawson/zabbixmetrics/   MSPT, JSON, and HTTP tests
+zabbix/                                     template, agent drop-in, SLP script
+```

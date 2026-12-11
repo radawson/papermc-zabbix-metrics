@@ -1,0 +1,720 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+    - uuid: a571c0d144b14fd4a87a9d9b2aa9fcd6
+      name: Templates/Applications
+  templates:
+    - uuid: aafc3d3b9c4e4996b65d43c19dac292a
+      template: 'PaperMC by Zabbix agent 2'
+      name: 'PaperMC by Zabbix agent 2'
+      description: |
+        Paper 26.3 metrics and host checks collected by Zabbix agent 2.
+
+        The Paper plugin publishes JSON on 127.0.0.1:9150. The master item papermc.metrics
+        is the agent user parameter:
+        curl -fsS --max-time 3 http://127.0.0.1:9150/metrics
+
+        Install zabbix/papermc.conf and zabbix/papermc-slp.py on the host before linking
+        this template. Log items require agent active checks (ServerActive). Set
+        {$PAPERMC.DIR} when the server directory is not /home/papercraft/papermc.
+      vendor:
+        name: radawson
+        version: 1.0.0
+      groups:
+        - name: Templates/Applications
+      items:
+        - uuid: f386cee6befa4771ac89b3086c9a3fd7
+          name: 'PaperMC: Metrics'
+          type: ZABBIX_PASSIVE
+          key: papermc.metrics
+          delay: 30s
+          history: 1d
+          trends: '0'
+          value_type: TEXT
+          description: 'Raw JSON from http://127.0.0.1:9150/metrics. Master item for the dependent Paper metrics.'
+          tags:
+            - tag: component
+              value: raw
+        - uuid: 40892140fe8f464782060e2239e8bfaf
+          name: 'PaperMC: TPS 1m'
+          type: DEPENDENT
+          key: papermc.tps.1m
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: FLOAT
+          description: 'Paper one-minute TPS from Bukkit.getTPS().'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$[''tps''][''1m'']'
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: tps
+        - uuid: 79abe22bb0134912b55074a2bb6aa4bf
+          name: 'PaperMC: TPS 5m'
+          type: DEPENDENT
+          key: papermc.tps.5m
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: FLOAT
+          description: 'Paper five-minute TPS from Bukkit.getTPS().'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$[''tps''][''5m'']'
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: tps
+          triggers:
+            - uuid: 2ea7efa6da8842eea3c049629fc98185
+              expression: 'last(/PaperMC by Zabbix agent 2/papermc.tps.5m)<{$PAPERMC.TPS.HIGH}'
+              name: 'PaperMC: TPS 5m is below {$PAPERMC.TPS.HIGH}'
+              priority: HIGH
+              description: 'The Paper five-minute TPS is under {$PAPERMC.TPS.HIGH}.'
+              tags:
+                - tag: scope
+                  value: performance
+            - uuid: f15b6ec595574bde8d926be77bcc49c7
+              expression: 'last(/PaperMC by Zabbix agent 2/papermc.tps.5m)<{$PAPERMC.TPS.WARN}'
+              name: 'PaperMC: TPS 5m is below {$PAPERMC.TPS.WARN}'
+              priority: WARNING
+              description: 'The Paper five-minute TPS is under {$PAPERMC.TPS.WARN}.'
+              dependencies:
+                - name: 'PaperMC: TPS 5m is below {$PAPERMC.TPS.HIGH}'
+                  expression: 'last(/PaperMC by Zabbix agent 2/papermc.tps.5m)<{$PAPERMC.TPS.HIGH}'
+              tags:
+                - tag: scope
+                  value: performance
+            - uuid: 52a906b538e049519d65a10875e26282
+              expression: 'nodata(/PaperMC by Zabbix agent 2/papermc.tps.5m,5m)=1'
+              name: 'PaperMC: metrics endpoint is not reporting'
+              priority: WARNING
+              description: 'No TPS sample has been stored for 5 minutes. The plugin endpoint or the agent user parameter is not delivering JSON.'
+              dependencies:
+                - name: 'PaperMC: service is down'
+                  expression: 'last(/PaperMC by Zabbix agent 2/systemd.unit.info["{$PAPERMC.SERVICE}",ActiveState])<>"active"'
+              tags:
+                - tag: scope
+                  value: availability
+        - uuid: ffca1a6722a04c6eb705982377bf091f
+          name: 'PaperMC: TPS 15m'
+          type: DEPENDENT
+          key: papermc.tps.15m
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: FLOAT
+          description: 'Paper fifteen-minute TPS from Bukkit.getTPS().'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$[''tps''][''15m'']'
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: tps
+        - uuid: d1cdd6e74f2c42d5a8de71757887b990
+          name: 'PaperMC: MSPT average'
+          type: DEPENDENT
+          key: papermc.mspt.avg
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: FLOAT
+          units: ms
+          description: 'Average milliseconds per tick over the positive samples in Bukkit.getTickTimes().'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.mspt.avg
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: mspt
+          triggers:
+            - uuid: 8cbaf540ec844143953200cbd22fcde7
+              expression: 'last(/PaperMC by Zabbix agent 2/papermc.mspt.avg)>{$PAPERMC.MSPT.HIGH}'
+              name: 'PaperMC: MSPT average is above {$PAPERMC.MSPT.HIGH} ms'
+              priority: HIGH
+              description: 'Average MSPT is above {$PAPERMC.MSPT.HIGH} ms.'
+              tags:
+                - tag: scope
+                  value: performance
+            - uuid: a5c7456a155b4076a29669a8519bbe3d
+              expression: 'last(/PaperMC by Zabbix agent 2/papermc.mspt.avg)>{$PAPERMC.MSPT.WARN}'
+              name: 'PaperMC: MSPT average is above {$PAPERMC.MSPT.WARN} ms'
+              priority: WARNING
+              description: 'Average MSPT is above {$PAPERMC.MSPT.WARN} ms.'
+              dependencies:
+                - name: 'PaperMC: MSPT average is above {$PAPERMC.MSPT.HIGH} ms'
+                  expression: 'last(/PaperMC by Zabbix agent 2/papermc.mspt.avg)>{$PAPERMC.MSPT.HIGH}'
+              tags:
+                - tag: scope
+                  value: performance
+        - uuid: 42fad20e5c264911adb1703b90a70da7
+          name: 'PaperMC: MSPT p95'
+          type: DEPENDENT
+          key: papermc.mspt.p95
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: FLOAT
+          units: ms
+          description: 'Nearest-rank 95th percentile milliseconds per tick.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.mspt.p95
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: mspt
+        - uuid: 4a898ab0886c4ea8a2340558b6d7270d
+          name: 'PaperMC: Players online'
+          type: DEPENDENT
+          key: papermc.players.online
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          description: 'Players currently connected.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.players.online
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: players
+        - uuid: 5371f2de761543c482769001b40fc0ab
+          name: 'PaperMC: Players max'
+          type: DEPENDENT
+          key: papermc.players.max
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          description: 'Configured maximum players.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.players.max
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: players
+        - uuid: 09604c0c2d674230b1a83356a82b9c14
+          name: 'PaperMC: Total loaded chunks'
+          type: DEPENDENT
+          key: papermc.chunks.total
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          description: 'Sum of loaded chunks across worlds.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.total_loaded_chunks
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: world
+        - uuid: 561bf3ebba8e47829dcf672d28231e45
+          name: 'PaperMC: Total entities'
+          type: DEPENDENT
+          key: papermc.entities.total
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          description: 'Sum of entities across worlds.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.total_entities
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: world
+        - uuid: a57de7d5663d4a7684eec36c97cbf98c
+          name: 'PaperMC: JVM heap used'
+          type: DEPENDENT
+          key: papermc.jvm.heap_used
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          units: B
+          description: 'JVM heap used.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.jvm.heap_used_bytes
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: jvm
+        - uuid: 37050b9d37144c42964a05093b083ef3
+          name: 'PaperMC: JVM heap max'
+          type: DEPENDENT
+          key: papermc.jvm.heap_max
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: FLOAT
+          units: B
+          description: 'JVM heap max. -1 when the JVM does not report a maximum.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.jvm.heap_max_bytes
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: jvm
+        - uuid: 56c65ec99bb047b8b693ad4d30e1532a
+          name: 'PaperMC: JVM heap used, percent'
+          type: DEPENDENT
+          key: papermc.jvm.heap_used_pct
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: FLOAT
+          units: '%'
+          description: 'Heap used as a percent of heap max.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.jvm.heap_used_pct
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: jvm
+          triggers:
+            - uuid: b183a6d18c9e4ea9b9eaf6b035841b5f
+              expression: 'last(/PaperMC by Zabbix agent 2/papermc.jvm.heap_used_pct)>{$PAPERMC.HEAP.WARN}'
+              name: 'PaperMC: JVM heap is above {$PAPERMC.HEAP.WARN}%'
+              priority: WARNING
+              description: 'JVM heap used is above {$PAPERMC.HEAP.WARN}% of the maximum.'
+              tags:
+                - tag: scope
+                  value: capacity
+        - uuid: 79bcd94d3d5b4099b582b69c97c017f2
+          name: 'PaperMC: GC count'
+          type: DEPENDENT
+          key: papermc.jvm.gc_count
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          description: 'Total garbage collections since the JVM started.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.jvm.gc_total_count
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: jvm
+        - uuid: c6b7fbae9c1e4f5e8b2ec4d3fd706dfa
+          name: 'PaperMC: GC time'
+          type: DEPENDENT
+          key: papermc.jvm.gc_time
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          units: ms
+          description: 'Total garbage collection time since the JVM started.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.jvm.gc_total_time_ms
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: jvm
+        - uuid: 90e03a6cc8ff4f94b5dd6e10aed51996
+          name: 'PaperMC: Uptime'
+          type: DEPENDENT
+          key: papermc.uptime
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          units: s
+          description: 'JVM uptime.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.uptime_seconds
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: system
+        - uuid: 27dbd79f755147ab9252a6f4d9c4f81b
+          name: 'PaperMC: Server list ping'
+          type: ZABBIX_PASSIVE
+          key: papermc.slp
+          delay: 30s
+          history: 1d
+          trends: '0'
+          value_type: TEXT
+          description: 'JSON from papermc-slp.py against 127.0.0.1:25565.'
+          tags:
+            - tag: component
+              value: network
+        - uuid: 58b48366ae124c73b2258c721f3cb020
+          name: 'PaperMC: SLP ok'
+          type: DEPENDENT
+          key: papermc.slp.ok
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          description: '1 when the server list ping succeeded, otherwise 0.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.ok
+          master_item:
+            key: papermc.slp
+          tags:
+            - tag: component
+              value: network
+          triggers:
+            - uuid: 894da48bf64a4abca3f21d4451a30989
+              expression: 'last(/PaperMC by Zabbix agent 2/papermc.slp.ok)=0'
+              name: 'PaperMC: SLP is unresponsive'
+              priority: HIGH
+              description: 'The local Minecraft server list ping to 127.0.0.1:25565 failed.'
+              dependencies:
+                - name: 'PaperMC: service is down'
+                  expression: 'last(/PaperMC by Zabbix agent 2/systemd.unit.info["{$PAPERMC.SERVICE}",ActiveState])<>"active"'
+              tags:
+                - tag: scope
+                  value: availability
+        - uuid: 90edf4dc56514733a9fb5dc0396822e9
+          name: 'PaperMC: SLP latency'
+          type: DEPENDENT
+          key: papermc.slp.latency
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: FLOAT
+          units: ms
+          description: 'Server list ping round trip.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.latency_ms
+          master_item:
+            key: papermc.slp
+          tags:
+            - tag: component
+              value: network
+        - uuid: 35e25f6fcf374eccb20e6a4095d27b08
+          name: 'PaperMC: SLP players online'
+          type: DEPENDENT
+          key: papermc.slp.players_online
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          description: 'Online players reported by the server list ping.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.players_online
+          master_item:
+            key: papermc.slp
+          tags:
+            - tag: component
+              value: network
+        - uuid: b09d67101d4a4113875273f818e6be80
+          name: 'PaperMC: SLP players max'
+          type: DEPENDENT
+          key: papermc.slp.players_max
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          description: 'Max players reported by the server list ping.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.players_max
+          master_item:
+            key: papermc.slp
+          tags:
+            - tag: component
+              value: network
+        - uuid: 4ff08672356c4a6eabe4e6ea1f6dcf1e
+          name: 'PaperMC: SLP version'
+          type: DEPENDENT
+          key: papermc.slp.version
+          delay: '0'
+          history: 7d
+          trends: '0'
+          value_type: CHAR
+          description: 'Version name reported by the server list ping.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.version
+          master_item:
+            key: papermc.slp
+          tags:
+            - tag: component
+              value: network
+        - uuid: 13b79742d1a0499f9be2e27bfb85a63b
+          name: 'Minecraft service state'
+          type: ZABBIX_PASSIVE
+          key: 'systemd.unit.info["{$PAPERMC.SERVICE}",ActiveState]'
+          delay: 30s
+          history: 7d
+          trends: '0'
+          value_type: CHAR
+          description: 'systemd ActiveState of {$PAPERMC.SERVICE}. Expected value is active.'
+          tags:
+            - tag: component
+              value: service
+          triggers:
+            - uuid: 8b7a4e6677c54741a50030ab4210d9ef
+              expression: 'last(/PaperMC by Zabbix agent 2/systemd.unit.info["{$PAPERMC.SERVICE}",ActiveState])<>"active"'
+              name: 'PaperMC: service is down'
+              priority: HIGH
+              description: '{$PAPERMC.SERVICE} ActiveState is not active.'
+              tags:
+                - tag: scope
+                  value: availability
+        - uuid: a521c566c6fe40638e4c90ef9b834027
+          name: 'Minecraft service restarts'
+          type: ZABBIX_PASSIVE
+          key: 'papermc.service.restarts["{$PAPERMC.SERVICE}"]'
+          delay: 30s
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          description: 'systemd NRestarts for {$PAPERMC.SERVICE}.'
+          tags:
+            - tag: component
+              value: service
+        - uuid: b4df2b3c285141588f436ac705d27513
+          name: 'PaperMC: TCP {$PAPERMC.PORT}'
+          type: SIMPLE
+          key: 'net.tcp.service[tcp,,{$PAPERMC.PORT}]'
+          delay: 30s
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          description: 'TCP connect to the host Minecraft port from the Zabbix server. 1 is up, 0 is down.'
+          tags:
+            - tag: component
+              value: network
+          triggers:
+            - uuid: 891e94b87eaf436bb132ebaeac60f299
+              expression: 'last(/PaperMC by Zabbix agent 2/net.tcp.service[tcp,,{$PAPERMC.PORT}])=0'
+              name: 'PaperMC: port {$PAPERMC.PORT} is unreachable'
+              priority: HIGH
+              description: 'The Zabbix server cannot open TCP {$PAPERMC.PORT} on this host.'
+              dependencies:
+                - name: 'PaperMC: service is down'
+                  expression: 'last(/PaperMC by Zabbix agent 2/systemd.unit.info["{$PAPERMC.SERVICE}",ActiveState])<>"active"'
+              tags:
+                - tag: scope
+                  value: availability
+        - uuid: 7f2d7f9d67df47e290a8d423dfa64803
+          name: 'PaperMC: Watchdog log matches'
+          type: ZABBIX_ACTIVE
+          key: 'log.count["{$PAPERMC.LOG}","Watchdog|stopped responding|keep up!"]'
+          delay: 30s
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          description: 'New latest.log lines matching a watchdog or overload message. Requires agent active checks.'
+          tags:
+            - tag: component
+              value: log
+          triggers:
+            - uuid: 02526fef22884fd484efcd49febb7fcc
+              expression: 'count(/PaperMC by Zabbix agent 2/log.count["{$PAPERMC.LOG}","Watchdog|stopped responding|keep up!"],10m,"gt",0)>0'
+              name: 'PaperMC: watchdog line in latest.log'
+              priority: HIGH
+              manual_close: 'YES'
+              description: 'latest.log matched a watchdog or "can''t keep up" line in the last 10 minutes.'
+              tags:
+                - tag: scope
+                  value: performance
+        - uuid: 8b8efeee024448d3877e14d70b470280
+          name: 'PaperMC: OOM log matches'
+          type: ZABBIX_ACTIVE
+          key: 'log.count["{$PAPERMC.LOG}","OutOfMemoryError"]'
+          delay: 30s
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          description: 'New latest.log lines containing OutOfMemoryError. Requires agent active checks.'
+          tags:
+            - tag: component
+              value: log
+          triggers:
+            - uuid: 4b4b0653dcab4fe78e238cb4eefdea72
+              expression: 'count(/PaperMC by Zabbix agent 2/log.count["{$PAPERMC.LOG}","OutOfMemoryError"],10m,"gt",0)>0'
+              name: 'PaperMC: OutOfMemoryError in latest.log'
+              priority: DISASTER
+              manual_close: 'YES'
+              description: 'latest.log matched OutOfMemoryError in the last 10 minutes.'
+              tags:
+                - tag: scope
+                  value: capacity
+        - uuid: e8c5c01406794bc8982b7ed8412623a0
+          name: 'PaperMC: Error log matches'
+          type: ZABBIX_ACTIVE
+          key: 'log.count["{$PAPERMC.LOG}","ERROR]:"]'
+          delay: 30s
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          description: 'New latest.log lines containing ERROR]:. Requires agent active checks.'
+          tags:
+            - tag: component
+              value: log
+        - uuid: 98f8785526f14b3e82a640fd21ade6b5
+          name: 'PaperMC: Crash report files'
+          type: ZABBIX_PASSIVE
+          key: 'papermc.crash_reports["{$PAPERMC.DIR}/crash-reports"]'
+          delay: 60s
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          description: 'Number of files directly inside the crash-reports directory. Missing directories count as 0.'
+          tags:
+            - tag: component
+              value: log
+      discovery_rules:
+        - uuid: cd51368228b84ab6ab036e061d1f8a20
+          name: 'PaperMC: World discovery'
+          type: DEPENDENT
+          key: papermc.world.discovery
+          delay: '0'
+          lifetime: 7d
+          description: 'Discovers worlds from the metrics JSON worlds array.'
+          item_prototypes:
+            - uuid: 8d5f2330dedd44029bc49cad3f359b90
+              name: 'PaperMC: World {#WORLD} loaded chunks'
+              type: DEPENDENT
+              key: 'papermc.world.chunks["{#WORLD}"]'
+              delay: '0'
+              history: 7d
+              trends: 365d
+              value_type: UNSIGNED
+              description: 'Loaded chunks in {#WORLD}.'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.worlds[?(@.name=="{#WORLD}")].loaded_chunks.first()'
+              master_item:
+                key: papermc.metrics
+              tags:
+                - tag: component
+                  value: world
+                - tag: world
+                  value: '{#WORLD}'
+            - uuid: 6a78675c6a454088a7c7a2857ae7d3ab
+              name: 'PaperMC: World {#WORLD} entities'
+              type: DEPENDENT
+              key: 'papermc.world.entities["{#WORLD}"]'
+              delay: '0'
+              history: 7d
+              trends: 365d
+              value_type: UNSIGNED
+              description: 'Entities in {#WORLD}.'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.worlds[?(@.name=="{#WORLD}")].entities.first()'
+              master_item:
+                key: papermc.metrics
+              tags:
+                - tag: component
+                  value: world
+                - tag: world
+                  value: '{#WORLD}'
+            - uuid: 3cadf9af714e45629d3ae034cfa25b43
+              name: 'PaperMC: World {#WORLD} players'
+              type: DEPENDENT
+              key: 'papermc.world.players["{#WORLD}"]'
+              delay: '0'
+              history: 7d
+              trends: 365d
+              value_type: UNSIGNED
+              description: 'Players in {#WORLD}.'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.worlds[?(@.name=="{#WORLD}")].players.first()'
+              master_item:
+                key: papermc.metrics
+              tags:
+                - tag: component
+                  value: world
+                - tag: world
+                  value: '{#WORLD}'
+          master_item:
+            key: papermc.metrics
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.worlds
+          lld_macro_paths:
+            - lld_macro: '{#WORLD}'
+              path: $.name
+      macros:
+        - macro: '{$PAPERMC.SERVICE}'
+          value: minecraft.service
+          description: 'systemd unit for the Paper server.'
+        - macro: '{$PAPERMC.DIR}'
+          value: /home/papercraft/papermc
+          description: 'Paper server directory.'
+        - macro: '{$PAPERMC.LOG}'
+          value: '{$PAPERMC.DIR}/logs/latest.log'
+          description: 'Paper latest.log path.'
+        - macro: '{$PAPERMC.PORT}'
+          value: '25565'
+          description: 'Minecraft listen port checked from the Zabbix server.'
+        - macro: '{$PAPERMC.TPS.WARN}'
+          value: '18'
+          description: 'Warning threshold for five-minute TPS.'
+        - macro: '{$PAPERMC.TPS.HIGH}'
+          value: '15'
+          description: 'High threshold for five-minute TPS.'
+        - macro: '{$PAPERMC.MSPT.WARN}'
+          value: '45'
+          description: 'Warning threshold for average MSPT, in milliseconds.'
+        - macro: '{$PAPERMC.MSPT.HIGH}'
+          value: '50'
+          description: 'High threshold for average MSPT, in milliseconds.'
+        - macro: '{$PAPERMC.HEAP.WARN}'
+          value: '85'
+          description: 'Warning threshold for JVM heap used, in percent.'

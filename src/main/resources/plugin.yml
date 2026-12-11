@@ -1,0 +1,6 @@
+name: PaperMCZabbixMetrics
+version: '${version}'
+main: dev.radawson.zabbixmetrics.PaperMetricsPlugin
+api-version: '26.3'
+author: radawson
+description: Localhost JSON metrics for Zabbix.

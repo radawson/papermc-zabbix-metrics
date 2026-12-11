@@ -1,0 +1,9 @@
+# Listen address for the metrics HTTP server.
+# 127.0.0.1 keeps the endpoint off the network. There is no authentication.
+bind-address: 127.0.0.1
+
+# 9150 avoids BlueMap (8100/8200) and the Minecraft port (25565).
+port: 9150
+
+# How often the main thread publishes a new immutable snapshot.
+sample-interval-seconds: 5
