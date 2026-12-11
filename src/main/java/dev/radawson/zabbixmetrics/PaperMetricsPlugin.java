@@ -1,13 +1,17 @@
 package dev.radawson.zabbixmetrics;
 
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.server.ServerLoadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.io.IOException;
 import java.util.logging.Level;
 
-public final class PaperMetricsPlugin extends JavaPlugin {
+public final class PaperMetricsPlugin extends JavaPlugin implements Listener {
     private volatile MetricsSnapshot snapshot;
+    private volatile boolean pluginsSettled;
     private BukkitTask task;
     private MetricsHttpServer httpServer;
 
@@ -30,8 +34,9 @@ public final class PaperMetricsPlugin extends JavaPlugin {
             getLogger().warning("Metrics bind address " + config.bindAddress().getHostAddress()
                     + " is not loopback. The endpoint has no authentication.");
         }
+        pluginsSettled = false;
         try {
-            snapshot = MetricsCollector.capture();
+            snapshot = MetricsCollector.capture(false);
         } catch (Throwable throwable) {
             getLogger().log(Level.WARNING, "Initial metrics sample failed", throwable);
         }
@@ -43,17 +48,43 @@ public final class PaperMetricsPlugin extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        getServer().getPluginManager().registerEvents(this, this);
         long ticks = config.intervalTicks();
         task = getServer().getScheduler().runTaskTimer(this, this::sample, ticks, ticks);
+        getServer().getScheduler().runTask(this, this::settlePlugins);
         getLogger().info("Metrics endpoint listening on http://"
                 + httpServer.bindAddress().getHostAddress() + ":" + httpServer.port() + "/metrics");
     }
 
+    @EventHandler
+    public void onServerLoad(ServerLoadEvent event) {
+        settlePlugins();
+    }
+
+    private void settlePlugins() {
+        if (pluginsSettled) {
+            return;
+        }
+        if (capture(true)) {
+            pluginsSettled = true;
+        }
+    }
+
     private void sample() {
+        if (!pluginsSettled) {
+            settlePlugins();
+            return;
+        }
+        capture(true);
+    }
+
+    private boolean capture(boolean includeDisabled) {
         try {
-            snapshot = MetricsCollector.capture();
+            snapshot = MetricsCollector.capture(includeDisabled);
+            return true;
         } catch (Throwable throwable) {
             getLogger().log(Level.WARNING, "Metrics sample failed; keeping the previous snapshot", throwable);
+            return false;
         }
     }
 

@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -52,9 +53,63 @@ class MetricsJsonTest {
         assertEquals("G1 Young", jvm.getAsJsonArray("gc").get(0).getAsJsonObject().get("name").getAsString());
         assertEquals(7L, jvm.getAsJsonArray("gc").get(0).getAsJsonObject().get("count").getAsLong());
         assertEquals(12L, jvm.getAsJsonArray("gc").get(0).getAsJsonObject().get("time_ms").getAsLong());
+
+        assertEquals(2, root.get("plugins_total").getAsInt());
+        assertEquals(1, root.get("plugins_enabled").getAsInt());
+        assertEquals(1, root.get("plugins_disabled").getAsInt());
+        JsonArray plugins = root.getAsJsonArray("plugins");
+        assertEquals(2, plugins.size());
+        assertEquals("Essentials", plugins.get(0).getAsJsonObject().get("name").getAsString());
+        assertEquals("2.21.0", plugins.get(0).getAsJsonObject().get("version").getAsString());
+        assertTrue(plugins.get(0).getAsJsonObject().get("enabled").getAsBoolean());
+        assertEquals("a\"b\\c\n", plugins.get(1).getAsJsonObject().get("name").getAsString());
+        assertEquals("1\t2", plugins.get(1).getAsJsonObject().get("version").getAsString());
+        assertFalse(plugins.get(1).getAsJsonObject().get("enabled").getAsBoolean());
+        assertTrue(json.contains("\"enabled\":true"));
+        assertTrue(json.contains("\"enabled\":false"));
+        assertFalse(json.contains("\"enabled\":\"true\""));
         assertFalse(json.contains("NaN"));
         assertFalse(json.contains("Infinity"));
         assertTrue(json.contains("\\\""));
+    }
+
+    @Test
+    void keepsExistingMetricsFieldsWhenPluginsArePresent() {
+        String json = MetricsJson.toJson(sample());
+        JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+        assertEquals(
+                List.of(
+                        "status",
+                        "timestamp_epoch_ms",
+                        "server_version",
+                        "minecraft_version",
+                        "uptime_seconds",
+                        "tps",
+                        "mspt",
+                        "players",
+                        "worlds",
+                        "total_loaded_chunks",
+                        "total_entities",
+                        "jvm",
+                        "plugins_total",
+                        "plugins_enabled",
+                        "plugins_disabled",
+                        "plugins"
+                ),
+                new ArrayList<>(root.keySet())
+        );
+        assertEquals("ok", root.get("status").getAsString());
+        assertEquals(20d, root.getAsJsonObject("tps").get("1m").getAsDouble());
+        assertEquals(12.25d, root.getAsJsonObject("mspt").get("avg").getAsDouble());
+        assertEquals(3, root.getAsJsonObject("players").get("online").getAsInt());
+        assertEquals(2, root.getAsJsonArray("worlds").size());
+        assertEquals(150, root.get("total_loaded_chunks").getAsInt());
+        assertEquals(70, root.get("total_entities").getAsInt());
+        assertEquals(512L, root.getAsJsonObject("jvm").get("heap_used_bytes").getAsLong());
+        assertTrue(json.indexOf("\"jvm\"") < json.indexOf("\"plugins_total\""));
+        assertTrue(json.indexOf("\"plugins_total\"") < json.indexOf("\"plugins_enabled\""));
+        assertTrue(json.indexOf("\"plugins_enabled\"") < json.indexOf("\"plugins_disabled\""));
+        assertTrue(json.indexOf("\"plugins_disabled\"") < json.indexOf("\"plugins\":"));
     }
 
     @Test
@@ -71,7 +126,8 @@ class MetricsJsonTest {
                 List.of(),
                 0,
                 0,
-                JvmMetrics.empty()
+                JvmMetrics.empty(),
+                List.of()
         );
         String json = MetricsJson.toJson(snapshot);
         JsonObject tps = JsonParser.parseString(json).getAsJsonObject().getAsJsonObject("tps");
@@ -81,6 +137,10 @@ class MetricsJsonTest {
         assertFalse(json.contains("NaN"));
         assertTrue(json.contains("\"worlds\":[]"));
         assertTrue(json.contains("\"gc\":[]"));
+        assertEquals(0, JsonParser.parseString(json).getAsJsonObject().get("plugins_total").getAsInt());
+        assertEquals(0, JsonParser.parseString(json).getAsJsonObject().get("plugins_enabled").getAsInt());
+        assertEquals(0, JsonParser.parseString(json).getAsJsonObject().get("plugins_disabled").getAsInt());
+        assertTrue(json.contains("\"plugins\":[]"));
     }
 
     private static MetricsSnapshot sample() {
@@ -108,6 +168,10 @@ class MetricsJsonTest {
                         9L,
                         30L,
                         List.of(new JvmMetrics.Gc("G1 Young", 7L, 12L), new JvmMetrics.Gc("G1 Old", 2L, 18L))
+                ),
+                List.of(
+                        new MetricsSnapshot.PluginSample("Essentials", "2.21.0", true),
+                        new MetricsSnapshot.PluginSample("a\"b\\c\n", "1\t2", false)
                 )
         );
     }

@@ -1,7 +1,10 @@
 package dev.radawson.zabbixmetrics;
 
+import io.papermc.paper.plugin.configuration.PluginMeta;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.PluginManager;
 
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
@@ -9,13 +12,29 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Reads Bukkit and JVM state. Call only from the server thread.
+ * Reads Bukkit and JVM state. {@link #capture()} must run on the server thread.
+ * {@link #samplePlugins(Plugin[])} only reads the array it is given.
  */
 public final class MetricsCollector {
+    private static final Comparator<MetricsSnapshot.PluginSample> PLUGIN_ORDER =
+            Comparator.comparing(MetricsSnapshot.PluginSample::name, String.CASE_INSENSITIVE_ORDER)
+                    .thenComparing(MetricsSnapshot.PluginSample::name)
+                    .thenComparing(MetricsSnapshot.PluginSample::version)
+                    .thenComparing(plugin -> plugin.enabled() ? 1 : 0);
+
     private MetricsCollector() {
     }
 
     public static MetricsSnapshot capture() {
+        return capture(true);
+    }
+
+    /**
+     * @param includeDisabled when false, plugins that are not enabled are omitted.
+     * The plugin uses that until the server has finished enabling plugins, so a
+     * plugin that has not started yet is not reported as disabled.
+     */
+    static MetricsSnapshot capture(boolean includeDisabled) {
         double[] tps = tps(Bukkit.getTPS());
         MsptCalculator.Result mspt = MsptCalculator.compute(Bukkit.getTickTimes());
         List<MetricsSnapshot.WorldSample> worlds = new ArrayList<>();
@@ -47,8 +66,76 @@ public final class MetricsCollector {
                 worlds,
                 totalChunks,
                 totalEntities,
-                JvmMetrics.capture()
+                JvmMetrics.capture(),
+                samplePlugins(loadedPlugins(), includeDisabled)
         );
+    }
+
+    /**
+     * Sorts plugins by name, case-insensitively, then by the original name, version, and enabled flag.
+     * A null array, a null entry, a null {@link PluginMeta}, or a null or blank version is safe.
+     * When {@code includeDisabled} is false, plugins that are not enabled are left out.
+     */
+    static List<MetricsSnapshot.PluginSample> samplePlugins(Plugin[] loaded) {
+        return samplePlugins(loaded, true);
+    }
+
+    static List<MetricsSnapshot.PluginSample> samplePlugins(Plugin[] loaded, boolean includeDisabled) {
+        if (loaded == null || loaded.length == 0) {
+            return List.of();
+        }
+        List<MetricsSnapshot.PluginSample> samples = new ArrayList<>(loaded.length);
+        for (Plugin plugin : loaded) {
+            if (plugin == null) {
+                continue;
+            }
+            MetricsSnapshot.PluginSample sample = readPlugin(plugin);
+            if (!includeDisabled && !sample.enabled()) {
+                continue;
+            }
+            samples.add(sample);
+        }
+        samples.sort(PLUGIN_ORDER);
+        return List.copyOf(samples);
+    }
+
+    private static Plugin[] loadedPlugins() {
+        PluginManager manager = Bukkit.getPluginManager();
+        if (manager == null) {
+            return null;
+        }
+        return manager.getPlugins();
+    }
+
+    private static MetricsSnapshot.PluginSample readPlugin(Plugin plugin) {
+        String name = "";
+        try {
+            String reported = plugin.getName();
+            if (reported != null) {
+                name = reported;
+            }
+        } catch (RuntimeException ignored) {
+            name = "";
+        }
+        boolean enabled = false;
+        try {
+            enabled = plugin.isEnabled();
+        } catch (RuntimeException ignored) {
+            enabled = false;
+        }
+        return new MetricsSnapshot.PluginSample(name, pluginVersion(plugin), enabled);
+    }
+
+    private static String pluginVersion(Plugin plugin) {
+        try {
+            PluginMeta meta = plugin.getPluginMeta();
+            if (meta == null) {
+                return "";
+            }
+            return meta.getVersion();
+        } catch (RuntimeException ignored) {
+            return "";
+        }
     }
 
     private static double[] tps(double[] raw) {

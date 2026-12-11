@@ -45,6 +45,12 @@ class MetricsHttpServerTest {
             HttpResponse<String> metrics = send(client, server.port(), "/metrics?unused=1");
             assertEquals(200, metrics.statusCode());
             assertEquals(10L, JsonParser.parseString(metrics.body()).getAsJsonObject().get("timestamp_epoch_ms").getAsLong());
+            assertEquals(
+                    "WorldEdit",
+                    JsonParser.parseString(metrics.body()).getAsJsonObject()
+                            .getAsJsonArray("plugins").get(0).getAsJsonObject().get("name").getAsString()
+            );
+            assertEquals(20d, JsonParser.parseString(metrics.body()).getAsJsonObject().getAsJsonObject("tps").get("1m").getAsDouble());
             assertEquals(1, reads.get());
 
             published.set(snapshot(20L));
@@ -118,7 +124,8 @@ class MetricsHttpServerTest {
                 List.of(new MetricsSnapshot.WorldSample("world", 4, 2, 1)),
                 4,
                 2,
-                JvmMetrics.empty()
+                JvmMetrics.empty(),
+                List.of(new MetricsSnapshot.PluginSample("WorldEdit", "7.3.0", true))
         );
     }
 }

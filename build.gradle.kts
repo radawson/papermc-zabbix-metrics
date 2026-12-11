@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "dev.radawson"
-version = "1.0.0"
+version = "1.1.0"
 
 java {
     toolchain {
@@ -12,12 +12,18 @@ java {
 }
 
 repositories {
-    mavenCentral()
+    mavenCentral {
+        content {
+            excludeGroup("io.papermc.paper")
+        }
+    }
     maven("https://repo.papermc.io/repository/maven-public/")
 }
 
 dependencies {
-    compileOnly("io.papermc.paper:paper-api:26.3.build.273-stable")
+    val paperApi = "io.papermc.paper:paper-api:26.3.build.273-stable"
+    compileOnly(paperApi)
+    testImplementation(paperApi)
     testImplementation(platform("org.junit:junit-bom:5.11.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

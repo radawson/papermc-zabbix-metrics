@@ -2,7 +2,7 @@
 
 Localhost metrics for a Paper 26.3 server, plus a Zabbix 7.0 template that polls them with agent 2.
 
-The plugin samples TPS, MSPT, players, worlds, and the JVM on the main thread, stores an immutable snapshot, and serves that snapshot on `127.0.0.1:9150`. HTTP requests never call Bukkit and never run on the server thread.
+The plugin samples TPS, MSPT, players, worlds, loaded plugins, and the JVM on the main thread, stores an immutable snapshot, and serves that snapshot on `127.0.0.1:9150`. HTTP requests never call Bukkit and never run on the server thread.
 
 ## Requirements
 
@@ -17,7 +17,7 @@ The plugin samples TPS, MSPT, players, worlds, and the JVM on the main thread, s
 ./gradlew test build
 ```
 
-The plugin jar is `build/libs/papermc-zabbix-metrics-1.0.0.jar`. It has no runtime dependencies beyond the JDK and Paper.
+The plugin jar is `build/libs/papermc-zabbix-metrics-1.1.0.jar`. It has no runtime dependencies beyond the JDK and Paper.
 
 ## Install the plugin
 
@@ -66,11 +66,20 @@ curl -fsS http://127.0.0.1:9150/metrics
     "gc_total_count": 40,
     "gc_total_time_ms": 850,
     "gc": [{ "name": "G1 Young Generation", "count": 38, "time_ms": 700 }]
-  }
+  },
+  "plugins_total": 2,
+  "plugins_enabled": 1,
+  "plugins_disabled": 1,
+  "plugins": [
+    { "name": "Essentials", "version": "2.21.0", "enabled": true },
+    { "name": "Vault", "version": "1.7.3", "enabled": false }
+  ]
 }
 ```
 
 MSPT uses `Bukkit.getTickTimes()`. Zero and negative slots (the unused part of Paper's sample) are dropped. `avg` is the mean of the remaining samples. `p95` is the nearest-rank percentile: sort the positive samples and take index `ceil(0.95 * n) - 1`. Both are milliseconds, rounded to 3 decimals. An empty sample is `0`.
+
+Plugins come from `Bukkit.getPluginManager().getPlugins()` on that same main-thread sample. The array is sorted by name, case-insensitively, then by the original name, version, and enabled flag so the order does not depend on Bukkit's iteration order. Each entry has `name`, `version`, and `enabled`. `version` is `plugin.getPluginMeta().getVersion()`. A null meta, a thrown meta lookup, or a null or blank version is stored as `""`. `enabled` is `plugin.isEnabled()`. Until `ServerLoadEvent`, plugins that are not enabled are left out of the list, and the snapshot is taken again when that event fires (and on the next server tick if the plugin is enabled after startup). A restart therefore does not report plugins that have not started yet as disabled. `plugins_total` is the length of `plugins`. `plugins_enabled` and `plugins_disabled` split that list. Names and versions are JSON-escaped. Existing `/metrics` fields are unchanged; the plugin fields are added after `jvm`. `/health` is still `{"status":"ok"}`.
 
 ## Zabbix
 
@@ -123,7 +132,7 @@ Zabbix does not expand a macro inside another macro's value, so `{$PAPERMC.LOG}`
 
 ### Items and triggers
 
-The master item `papermc.metrics` stores the JSON. Dependent items read TPS (1m/5m/15m), MSPT (avg/p95), players, totals, heap used/max/percent, GC count/time, and uptime. A discovery rule creates per-world chunk, entity, and player items from `$.worlds`.
+The master item `papermc.metrics` stores the JSON. Dependent items read TPS (1m/5m/15m), MSPT (avg/p95), players, totals, heap used/max/percent, GC count/time, uptime, and plugin totals (`papermc.plugins.total` from `$.plugins_total`, `papermc.plugins.enabled` from `$.plugins_enabled`, `papermc.plugins.disabled` from `$.plugins_disabled`). A world discovery rule creates per-world chunk, entity, and player items from `$.worlds`. A plugin discovery rule creates per-plugin version and enabled items from `$.plugins`.
 
 Host items cover `minecraft.service` state, restart count, TCP `25565`, server list ping, `latest.log` watchdog/OOM/error counts, and the `crash-reports/` file count.
 
@@ -138,13 +147,28 @@ Triggers:
 - watchdog / overload line in `latest.log` (high)
 - `OutOfMemoryError` in `latest.log` (disaster)
 - metrics JSON has produced no TPS sample for 5 minutes (warning; suppressed while the service is down)
+- plugin `{#PLUGIN.NAME}` is disabled (warning; clears when the plugin is enabled again)
+- plugin `{#PLUGIN.NAME}` version changed (info). The expression is `change(...)=1`. Unchanged versions are not stored, so the problem stays until it is closed manually or the daily heartbeat stores the same version again.
 
 World names are low-level discovery macros. A world name that contains a quote will not match the item JSONPath.
+
+### Plugin discovery
+
+`papermc.plugin.discovery` depends on `papermc.metrics` and reads `$.plugins`. The LLD macro `{#PLUGIN.NAME}` is `$.name`.
+
+| Prototype | Key | Type | Notes |
+| --- | --- | --- | --- |
+| PaperMC plugin [{#PLUGIN.NAME}] version | `papermc.plugin.version["{#PLUGIN.NAME}"]` | Character | JSONPath `$.plugins[?(@.name=='{#PLUGIN.NAME}')].version.first()`, then discard unchanged values with a 1 day heartbeat |
+| PaperMC plugin [{#PLUGIN.NAME}] enabled | `papermc.plugin.enabled["{#PLUGIN.NAME}"]` | Numeric unsigned | JSONPath `$.plugins[?(@.name=='{#PLUGIN.NAME}')].enabled.first()`, then boolean to decimal (`true` becomes `1`, `false` becomes `0`). Value map `PaperMC plugin state` shows Enabled and Disabled. |
+
+The enabled prototype carries `PaperMC plugin {#PLUGIN.NAME} is disabled` (warning) when the value is `0`. The version prototype carries `PaperMC plugin {#PLUGIN.NAME} version changed` (info) when `change(...)=1`, with manual close allowed.
+
+A plugin name that contains a quote will not match the item JSONPath. The item key quotes the discovered name, so a name that itself contains a double quote can produce an invalid key.
 
 ## Layout
 
 ```
 src/main/java/dev/radawson/zabbixmetrics/   plugin, sampler, JSON, HTTP server
-src/test/java/dev/radawson/zabbixmetrics/   MSPT, JSON, and HTTP tests
+src/test/java/dev/radawson/zabbixmetrics/   MSPT, JSON, HTTP, and plugin inventory tests
 zabbix/                                     template, agent drop-in, SLP script
 ```
