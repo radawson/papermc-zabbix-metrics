@@ -375,12 +375,12 @@ zabbix_export:
         - uuid: 27dbd79f755147ab9252a6f4d9c4f81b
           name: 'PaperMC: Server list ping'
           type: ZABBIX_PASSIVE
-          key: papermc.slp
+          key: 'papermc.slp[{$PAPERMC.HOST},{$PAPERMC.PORT}]'
           delay: 30s
           history: 1d
           trends: '0'
           value_type: TEXT
-          description: 'JSON from papermc-slp.py against 127.0.0.1:25565.'
+          description: 'JSON from papermc-slp.py against {$PAPERMC.HOST}:{$PAPERMC.PORT}.'
           tags:
             - tag: component
               value: network
@@ -398,7 +398,7 @@ zabbix_export:
               parameters:
                 - $.ok
           master_item:
-            key: papermc.slp
+            key: 'papermc.slp[{$PAPERMC.HOST},{$PAPERMC.PORT}]'
           tags:
             - tag: component
               value: network
@@ -407,7 +407,7 @@ zabbix_export:
               expression: 'last(/PaperMC by Zabbix agent 2/papermc.slp.ok)=0'
               name: 'PaperMC: SLP is unresponsive'
               priority: HIGH
-              description: 'The local Minecraft server list ping to 127.0.0.1:25565 failed.'
+              description: 'The local Minecraft server list ping to {$PAPERMC.HOST}:{$PAPERMC.PORT} failed.'
               dependencies:
                 - name: 'PaperMC: service is down'
                   expression: 'last(/PaperMC by Zabbix agent 2/systemd.unit.info["{$PAPERMC.SERVICE}",ActiveState])<>"active"'
@@ -429,7 +429,7 @@ zabbix_export:
               parameters:
                 - $.latency_ms
           master_item:
-            key: papermc.slp
+            key: 'papermc.slp[{$PAPERMC.HOST},{$PAPERMC.PORT}]'
           tags:
             - tag: component
               value: network
@@ -447,7 +447,7 @@ zabbix_export:
               parameters:
                 - $.players_online
           master_item:
-            key: papermc.slp
+            key: 'papermc.slp[{$PAPERMC.HOST},{$PAPERMC.PORT}]'
           tags:
             - tag: component
               value: network
@@ -465,7 +465,7 @@ zabbix_export:
               parameters:
                 - $.players_max
           master_item:
-            key: papermc.slp
+            key: 'papermc.slp[{$PAPERMC.HOST},{$PAPERMC.PORT}]'
           tags:
             - tag: component
               value: network
@@ -483,7 +483,7 @@ zabbix_export:
               parameters:
                 - $.version
           master_item:
-            key: papermc.slp
+            key: 'papermc.slp[{$PAPERMC.HOST},{$PAPERMC.PORT}]'
           tags:
             - tag: component
               value: network
@@ -700,6 +700,9 @@ zabbix_export:
         - macro: '{$PAPERMC.LOG}'
           value: '{$PAPERMC.DIR}/logs/latest.log'
           description: 'Paper latest.log path.'
+        - macro: '{$PAPERMC.HOST}'
+          value: 127.0.0.1
+          description: 'Address the Minecraft server listens on, used by the local server list ping. Set to the server-ip from server.properties when it is not loopback.'
         - macro: '{$PAPERMC.PORT}'
           value: '25565'
           description: 'Minecraft listen port checked from the Zabbix server.'
