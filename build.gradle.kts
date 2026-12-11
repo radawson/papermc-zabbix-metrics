@@ -12,7 +12,11 @@ java {
 }
 
 repositories {
-    mavenCentral()
+    mavenCentral {
+        content {
+            excludeGroup("io.papermc.paper")
+        }
+    }
     maven("https://repo.papermc.io/repository/maven-public/")
 }
 

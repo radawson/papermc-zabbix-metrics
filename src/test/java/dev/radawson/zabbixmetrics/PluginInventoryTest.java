@@ -81,6 +81,25 @@ class PluginInventoryTest {
     }
 
     @Test
+    void startupSampleOmitsPluginsThatAreNotEnabledYet() {
+        Plugin[] loaded = new Plugin[] {
+                plugin("Later", "1.0", false),
+                plugin("Ready", "2.0", true),
+                null
+        };
+        List<MetricsSnapshot.PluginSample> settled = MetricsCollector.samplePlugins(loaded);
+        List<MetricsSnapshot.PluginSample> starting = MetricsCollector.samplePlugins(loaded, false);
+
+        assertEquals(List.of("Later", "Ready"), settled.stream().map(MetricsSnapshot.PluginSample::name).toList());
+        assertFalse(settled.get(0).enabled());
+        assertEquals(List.of("Ready"), starting.stream().map(MetricsSnapshot.PluginSample::name).toList());
+        assertTrue(starting.get(0).enabled());
+        assertEquals(1, snapshot(starting).pluginsTotal());
+        assertEquals(1, snapshot(starting).pluginsEnabled());
+        assertEquals(0, snapshot(starting).pluginsDisabled());
+    }
+
+    @Test
     void nullAndEmptyPluginArraysAreEmpty() {
         assertTrue(MetricsCollector.samplePlugins(null).isEmpty());
         assertTrue(MetricsCollector.samplePlugins(new Plugin[0]).isEmpty());

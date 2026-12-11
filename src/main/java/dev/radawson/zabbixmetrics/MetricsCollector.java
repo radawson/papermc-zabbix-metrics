@@ -26,6 +26,15 @@ public final class MetricsCollector {
     }
 
     public static MetricsSnapshot capture() {
+        return capture(true);
+    }
+
+    /**
+     * @param includeDisabled when false, plugins that are not enabled are omitted.
+     * The plugin uses that until the server has finished enabling plugins, so a
+     * plugin that has not started yet is not reported as disabled.
+     */
+    static MetricsSnapshot capture(boolean includeDisabled) {
         double[] tps = tps(Bukkit.getTPS());
         MsptCalculator.Result mspt = MsptCalculator.compute(Bukkit.getTickTimes());
         List<MetricsSnapshot.WorldSample> worlds = new ArrayList<>();
@@ -58,15 +67,20 @@ public final class MetricsCollector {
                 totalChunks,
                 totalEntities,
                 JvmMetrics.capture(),
-                samplePlugins(loadedPlugins())
+                samplePlugins(loadedPlugins(), includeDisabled)
         );
     }
 
     /**
      * Sorts plugins by name, case-insensitively, then by the original name, version, and enabled flag.
      * A null array, a null entry, a null {@link PluginMeta}, or a null or blank version is safe.
+     * When {@code includeDisabled} is false, plugins that are not enabled are left out.
      */
     static List<MetricsSnapshot.PluginSample> samplePlugins(Plugin[] loaded) {
+        return samplePlugins(loaded, true);
+    }
+
+    static List<MetricsSnapshot.PluginSample> samplePlugins(Plugin[] loaded, boolean includeDisabled) {
         if (loaded == null || loaded.length == 0) {
             return List.of();
         }
@@ -75,7 +89,11 @@ public final class MetricsCollector {
             if (plugin == null) {
                 continue;
             }
-            samples.add(readPlugin(plugin));
+            MetricsSnapshot.PluginSample sample = readPlugin(plugin);
+            if (!includeDisabled && !sample.enabled()) {
+                continue;
+            }
+            samples.add(sample);
         }
         samples.sort(PLUGIN_ORDER);
         return List.copyOf(samples);
