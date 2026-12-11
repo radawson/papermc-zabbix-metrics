@@ -16,7 +16,8 @@ zabbix_export:
 
         Install zabbix/papermc.conf and zabbix/papermc-slp.py on the host before linking
         this template. Log items require agent active checks (ServerActive). Set
-        {$PAPERMC.DIR} when the server directory is not /home/papercraft/papermc.
+        {$PAPERMC.DIR} when the server directory is not /home/papercraft/papermc, and
+        {$PAPERMC.LOG} as well, because macro values are not expanded inside other macros.
       vendor:
         name: radawson
         version: 1.0.0
@@ -698,8 +699,8 @@ zabbix_export:
           value: /home/papercraft/papermc
           description: 'Paper server directory.'
         - macro: '{$PAPERMC.LOG}'
-          value: '{$PAPERMC.DIR}/logs/latest.log'
-          description: 'Paper latest.log path.'
+          value: /home/papercraft/papermc/logs/latest.log
+          description: 'Paper latest.log path. Zabbix does not expand macros inside macro values, so set this too when the server directory is not /home/papercraft/papermc.'
         - macro: '{$PAPERMC.HOST}'
           value: 127.0.0.1
           description: 'Address the Minecraft server listens on, used by the local server list ping. Set to the server-ip from server.properties when it is not loopback.'

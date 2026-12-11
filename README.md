@@ -80,7 +80,7 @@ Files in `zabbix/`:
 | --- | --- |
 | `template_papermc_agent2.yaml` | Zabbix 7.0 template `PaperMC by Zabbix agent 2` |
 | `papermc.conf` | Agent 2 drop-in for `/etc/zabbix/zabbix_agent2.d/papermc.conf` |
-| `papermc-slp.py` | Server list ping of `127.0.0.1:25565` |
+| `papermc-slp.py` | Server list ping; optional host and port arguments, default `127.0.0.1:25565` |
 
 On the Minecraft host:
 
@@ -104,7 +104,7 @@ Import the template:
 2. Choose `zabbix/template_papermc_agent2.yaml`.
 3. Import it, then link **PaperMC by Zabbix agent 2** to the Minecraft host.
 
-The template expects an agent interface on that host. The TCP check runs on the Zabbix server against the host interface and `{$PAPERMC.PORT}`. The server list ping runs on the host, against localhost.
+The template expects an agent interface on that host. The TCP check runs on the Zabbix server against the host interface and `{$PAPERMC.PORT}`. The server list ping runs on the host through `papermc.slp[{$PAPERMC.HOST},{$PAPERMC.PORT}]`, which defaults to `127.0.0.1:25565`.
 
 ### Macros
 
@@ -112,11 +112,14 @@ The template expects an agent interface on that host. The TCP check runs on the 
 | --- | --- | --- |
 | `{$PAPERMC.SERVICE}` | `minecraft.service` | systemd unit |
 | `{$PAPERMC.DIR}` | `/home/papercraft/papermc` | server directory |
-| `{$PAPERMC.LOG}` | `{$PAPERMC.DIR}/logs/latest.log` | log file for watchdog, OOM, and error counts |
+| `{$PAPERMC.LOG}` | `/home/papercraft/papermc/logs/latest.log` | log file for watchdog, OOM, and error counts |
+| `{$PAPERMC.HOST}` | `127.0.0.1` | address the local server list ping connects to |
 | `{$PAPERMC.PORT}` | `25565` | TCP check from the Zabbix server |
 | `{$PAPERMC.TPS.WARN}` / `{$PAPERMC.TPS.HIGH}` | `18` / `15` | five-minute TPS |
 | `{$PAPERMC.MSPT.WARN}` / `{$PAPERMC.MSPT.HIGH}` | `45` / `50` | average MSPT, milliseconds |
 | `{$PAPERMC.HEAP.WARN}` | `85` | heap used, percent |
+
+Zabbix does not expand a macro inside another macro's value, so `{$PAPERMC.LOG}` is a literal path. If the server directory is not `/home/papercraft/papermc`, set `{$PAPERMC.LOG}` as well as `{$PAPERMC.DIR}`. Override `{$PAPERMC.HOST}` when Paper's `server-ip` in `server.properties` binds a specific interface instead of all addresses or loopback.
 
 ### Items and triggers
 
