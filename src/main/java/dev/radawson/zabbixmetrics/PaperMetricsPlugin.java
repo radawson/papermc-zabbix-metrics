@@ -65,15 +65,26 @@ public final class PaperMetricsPlugin extends JavaPlugin implements Listener {
         if (pluginsSettled) {
             return;
         }
-        pluginsSettled = true;
-        sample();
+        if (capture(true)) {
+            pluginsSettled = true;
+        }
     }
 
     private void sample() {
+        if (!pluginsSettled) {
+            settlePlugins();
+            return;
+        }
+        capture(true);
+    }
+
+    private boolean capture(boolean includeDisabled) {
         try {
-            snapshot = MetricsCollector.capture(pluginsSettled);
+            snapshot = MetricsCollector.capture(includeDisabled);
+            return true;
         } catch (Throwable throwable) {
             getLogger().log(Level.WARNING, "Metrics sample failed; keeping the previous snapshot", throwable);
+            return false;
         }
     }
 
