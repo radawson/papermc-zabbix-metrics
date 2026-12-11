@@ -14,13 +14,16 @@ zabbix_export:
         is the agent user parameter:
         curl -fsS --max-time 3 http://127.0.0.1:9150/metrics
 
+        Dependent items include TPS, MSPT, players, worlds, JVM, and the loaded plugin
+        inventory (totals plus per-plugin version and enabled state).
+
         Install zabbix/papermc.conf and zabbix/papermc-slp.py on the host before linking
         this template. Log items require agent active checks (ServerActive). Set
         {$PAPERMC.DIR} when the server directory is not /home/papercraft/papermc, and
         {$PAPERMC.LOG} as well, because macro values are not expanded inside other macros.
       vendor:
         name: radawson
-        version: 1.0.0
+        version: 1.1.0
       groups:
         - name: Templates/Applications
       items:
@@ -373,6 +376,60 @@ zabbix_export:
           tags:
             - tag: component
               value: system
+        - uuid: 3d0d94570e164809ba451c80b9493733
+          name: 'PaperMC: Plugins total'
+          type: DEPENDENT
+          key: papermc.plugins.total
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          description: 'Number of plugins loaded by the server, including disabled plugins.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.plugins_total
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: plugin
+        - uuid: c399fb607c5c4beba3f356aaf458a0f0
+          name: 'PaperMC: Plugins enabled'
+          type: DEPENDENT
+          key: papermc.plugins.enabled
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          description: 'Number of loaded plugins that are enabled.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.plugins_enabled
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: plugin
+        - uuid: 6aeb857b1b144dcd9069ceddca7b1e63
+          name: 'PaperMC: Plugins disabled'
+          type: DEPENDENT
+          key: papermc.plugins.disabled
+          delay: '0'
+          history: 7d
+          trends: 365d
+          value_type: UNSIGNED
+          description: 'Number of loaded plugins that are not enabled.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.plugins_disabled
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: plugin
         - uuid: 27dbd79f755147ab9252a6f4d9c4f81b
           name: 'PaperMC: Server list ping'
           type: ZABBIX_PASSIVE
@@ -691,6 +748,90 @@ zabbix_export:
           lld_macro_paths:
             - lld_macro: '{#WORLD}'
               path: $.name
+        - uuid: 42f59e87f2964d33bb85574ad7a4f85e
+          name: 'PaperMC: Plugin discovery'
+          type: DEPENDENT
+          key: papermc.plugin.discovery
+          delay: '0'
+          lifetime: 7d
+          description: 'Discovers loaded plugins from the metrics JSON plugins array.'
+          item_prototypes:
+            - uuid: a8e81b01d09b4c58a06fbb8221abd133
+              name: 'PaperMC plugin [{#PLUGIN.NAME}] version'
+              type: DEPENDENT
+              key: 'papermc.plugin.version["{#PLUGIN.NAME}"]'
+              delay: '0'
+              history: 7d
+              trends: '0'
+              value_type: CHAR
+              description: 'Version string for {#PLUGIN.NAME}. Unchanged values are discarded, with a daily heartbeat.'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - "$.plugins[?(@.name=='{#PLUGIN.NAME}')].version.first()"
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1d
+              master_item:
+                key: papermc.metrics
+              tags:
+                - tag: component
+                  value: plugin
+                - tag: plugin
+                  value: '{#PLUGIN.NAME}'
+              triggers:
+                - uuid: 4b13cbab75d046b0b654e61f0177bee1
+                  expression: 'change(/PaperMC by Zabbix agent 2/papermc.plugin.version["{#PLUGIN.NAME}"])=1'
+                  name: 'PaperMC plugin {#PLUGIN.NAME} version changed'
+                  priority: INFO
+                  manual_close: 'YES'
+                  description: 'The stored version of {#PLUGIN.NAME} differs from the previous stored value. Close the problem manually, or wait until a later sample stores the same version.'
+                  tags:
+                    - tag: scope
+                      value: change
+            - uuid: 04675f5ad42d4e038f02594c5e3db430
+              name: 'PaperMC plugin [{#PLUGIN.NAME}] enabled'
+              type: DEPENDENT
+              key: 'papermc.plugin.enabled["{#PLUGIN.NAME}"]'
+              delay: '0'
+              history: 7d
+              trends: 365d
+              value_type: UNSIGNED
+              description: '1 when {#PLUGIN.NAME} is enabled, otherwise 0.'
+              valuemap:
+                name: 'PaperMC plugin state'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - "$.plugins[?(@.name=='{#PLUGIN.NAME}')].enabled.first()"
+                - type: BOOL_TO_DECIMAL
+                  parameters:
+                    - ''
+              master_item:
+                key: papermc.metrics
+              tags:
+                - tag: component
+                  value: plugin
+                - tag: plugin
+                  value: '{#PLUGIN.NAME}'
+              triggers:
+                - uuid: dd434d72f955444bab43ff5c78af7671
+                  expression: 'last(/PaperMC by Zabbix agent 2/papermc.plugin.enabled["{#PLUGIN.NAME}"])=0'
+                  name: 'PaperMC plugin {#PLUGIN.NAME} is disabled'
+                  priority: WARNING
+                  description: '{#PLUGIN.NAME} is loaded but not enabled.'
+                  tags:
+                    - tag: scope
+                      value: availability
+          master_item:
+            key: papermc.metrics
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.plugins
+          lld_macro_paths:
+            - lld_macro: '{#PLUGIN.NAME}'
+              path: $.name
       macros:
         - macro: '{$PAPERMC.SERVICE}'
           value: minecraft.service
@@ -722,3 +863,11 @@ zabbix_export:
         - macro: '{$PAPERMC.HEAP.WARN}'
           value: '85'
           description: 'Warning threshold for JVM heap used, in percent.'
+      valuemaps:
+        - uuid: 8f3a5e00b02441d78548b9f8b4051fb1
+          name: 'PaperMC plugin state'
+          mappings:
+            - value: '0'
+              newvalue: Disabled
+            - value: '1'
+              newvalue: Enabled

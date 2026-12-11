@@ -67,6 +67,23 @@ public final class MetricsJson {
             json.append('}');
         }
         json.append("]}");
+        intField(json, "plugins_total", snapshot.pluginsTotal(), false);
+        intField(json, "plugins_enabled", snapshot.pluginsEnabled(), false);
+        intField(json, "plugins_disabled", snapshot.pluginsDisabled(), false);
+        json.append(",\"plugins\":[");
+        boolean firstPlugin = true;
+        for (MetricsSnapshot.PluginSample plugin : snapshot.plugins()) {
+            if (!firstPlugin) {
+                json.append(',');
+            }
+            firstPlugin = false;
+            json.append('{');
+            stringField(json, "name", plugin.name(), true);
+            stringField(json, "version", plugin.version(), false);
+            boolField(json, "enabled", plugin.enabled(), false);
+            json.append('}');
+        }
+        json.append(']');
         json.append('}');
         return json.toString();
     }
@@ -141,6 +158,11 @@ public final class MetricsJson {
     private static void doubleField(StringBuilder json, String key, double value, boolean first) {
         comma(json, first);
         json.append(quote(key)).append(':').append(decimal(value));
+    }
+
+    private static void boolField(StringBuilder json, String key, boolean value, boolean first) {
+        comma(json, first);
+        json.append(quote(key)).append(':').append(value ? "true" : "false");
     }
 
     private static void comma(StringBuilder json, boolean first) {

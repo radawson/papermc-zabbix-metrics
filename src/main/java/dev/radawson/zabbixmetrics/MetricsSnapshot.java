@@ -18,7 +18,8 @@ public record MetricsSnapshot(
         List<WorldSample> worlds,
         int totalLoadedChunks,
         int totalEntities,
-        JvmMetrics jvm
+        JvmMetrics jvm,
+        List<PluginSample> plugins
 ) {
     public MetricsSnapshot {
         status = status == null ? "ok" : status;
@@ -29,6 +30,25 @@ public record MetricsSnapshot(
         players = players == null ? new Players(0, 0) : players;
         worlds = worlds == null ? List.of() : List.copyOf(worlds);
         jvm = jvm == null ? JvmMetrics.empty() : jvm;
+        plugins = plugins == null ? List.of() : List.copyOf(plugins);
+    }
+
+    public int pluginsTotal() {
+        return plugins.size();
+    }
+
+    public int pluginsEnabled() {
+        int enabled = 0;
+        for (PluginSample plugin : plugins) {
+            if (plugin.enabled()) {
+                enabled++;
+            }
+        }
+        return enabled;
+    }
+
+    public int pluginsDisabled() {
+        return pluginsTotal() - pluginsEnabled();
     }
 
     public record Tps(double oneMinute, double fiveMinutes, double fifteenMinutes) {
@@ -43,6 +63,15 @@ public record MetricsSnapshot(
     public record WorldSample(String name, int loadedChunks, int entities, int players) {
         public WorldSample {
             name = name == null ? "" : name;
+        }
+    }
+
+    public record PluginSample(String name, String version, boolean enabled) {
+        public PluginSample {
+            name = name == null ? "" : name;
+            if (version == null || version.isBlank()) {
+                version = "";
+            }
         }
     }
 }
