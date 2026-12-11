@@ -779,7 +779,7 @@ zabbix_export:
                   value: plugin
                 - tag: plugin
                   value: '{#PLUGIN.NAME}'
-              triggers:
+              trigger_prototypes:
                 - uuid: 4b13cbab75d046b0b654e61f0177bee1
                   expression: 'change(/PaperMC by Zabbix agent 2/papermc.plugin.version["{#PLUGIN.NAME}"])=1'
                   name: 'PaperMC plugin {#PLUGIN.NAME} version changed'
@@ -814,7 +814,7 @@ zabbix_export:
                   value: plugin
                 - tag: plugin
                   value: '{#PLUGIN.NAME}'
-              triggers:
+              trigger_prototypes:
                 - uuid: dd434d72f955444bab43ff5c78af7671
                   expression: 'last(/PaperMC by Zabbix agent 2/papermc.plugin.enabled["{#PLUGIN.NAME}"])=0'
                   name: 'PaperMC plugin {#PLUGIN.NAME} is disabled'
