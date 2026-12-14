@@ -14,8 +14,10 @@ zabbix_export:
         is the agent user parameter:
         curl -fsS --max-time 3 http://127.0.0.1:9150/metrics
 
-        Dependent items include TPS, MSPT, players, worlds, JVM, and the loaded plugin
-        inventory (totals plus per-plugin version and enabled state).
+        Dependent items include TPS, MSPT, players, worlds, JVM, server identity, and the
+        loaded plugin inventory (totals plus per-plugin version, enabled state, API
+        version, compatibility, dependencies, and jar file). Plugin compatibility items
+        are tagged component: plugin-compat.
 
         Install zabbix/papermc.conf and zabbix/papermc-slp.py on the host before linking
         this template. Log items require agent active checks (ServerActive). Set
@@ -23,7 +25,7 @@ zabbix_export:
         {$PAPERMC.LOG} as well, because macro values are not expanded inside other macros.
       vendor:
         name: radawson
-        version: 1.1.0
+        version: 1.2.0
       groups:
         - name: Templates/Applications
       items:
@@ -376,6 +378,90 @@ zabbix_export:
           tags:
             - tag: component
               value: system
+        - uuid: 2e4ba6388b7e49b89f5f803ebbb3e9bd
+          name: 'PaperMC: Server software'
+          type: DEPENDENT
+          key: papermc.server.software
+          delay: '0'
+          history: 7d
+          trends: '0'
+          value_type: CHAR
+          description: 'Server software name from Bukkit.getName(), for example Paper. Unchanged values are discarded, with a daily heartbeat.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.server.software
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: server
+        - uuid: 7b4d9d25dae14692be5b330a8a89e169
+          name: 'PaperMC: Server version'
+          type: DEPENDENT
+          key: papermc.server.version
+          delay: '0'
+          history: 7d
+          trends: '0'
+          value_type: CHAR
+          description: 'Full server build string. Unchanged values are discarded, with a daily heartbeat.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.server.server_version
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: server
+        - uuid: 527af1b357c740bc80c0eb469d3e2230
+          name: 'PaperMC: Minecraft version'
+          type: DEPENDENT
+          key: papermc.server.mc_version
+          delay: '0'
+          history: 7d
+          trends: '0'
+          value_type: CHAR
+          description: 'Minecraft version from Bukkit.getMinecraftVersion(). Unchanged values are discarded, with a daily heartbeat.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.server.mc_version
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: server
+        - uuid: e325a988aefe45cc99742fd2d3e5462c
+          name: 'PaperMC: API version'
+          type: DEPENDENT
+          key: papermc.server.api_version
+          delay: '0'
+          history: 7d
+          trends: '0'
+          value_type: CHAR
+          description: 'Bukkit API version used for plugin compatibility, for example 26.3. Unchanged values are discarded, with a daily heartbeat.'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.server.api_version
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          master_item:
+            key: papermc.metrics
+          tags:
+            - tag: component
+              value: server
         - uuid: 3d0d94570e164809ba451c80b9493733
           name: 'PaperMC: Plugins total'
           type: DEPENDENT
@@ -754,7 +840,7 @@ zabbix_export:
           key: papermc.plugin.discovery
           delay: '0'
           lifetime: 7d
-          description: 'Discovers loaded plugins from the metrics JSON plugins array.'
+          description: 'Discovers loaded plugins from the metrics JSON plugins array. Version, enabled, API version, compatibility, dependencies, and file prototypes are tagged component: plugin-compat.'
           item_prototypes:
             - uuid: a8e81b01d09b4c58a06fbb8221abd133
               name: 'PaperMC plugin [{#PLUGIN.NAME}] version'
@@ -777,6 +863,8 @@ zabbix_export:
               tags:
                 - tag: component
                   value: plugin
+                - tag: component
+                  value: plugin-compat
                 - tag: plugin
                   value: '{#PLUGIN.NAME}'
               trigger_prototypes:
@@ -812,6 +900,8 @@ zabbix_export:
               tags:
                 - tag: component
                   value: plugin
+                - tag: component
+                  value: plugin-compat
                 - tag: plugin
                   value: '{#PLUGIN.NAME}'
               trigger_prototypes:
@@ -823,6 +913,108 @@ zabbix_export:
                   tags:
                     - tag: scope
                       value: availability
+            - uuid: 0e696fbbf006426c86016f8fe00f3bd1
+              name: 'PaperMC plugin [{#PLUGIN.NAME}] API version'
+              type: DEPENDENT
+              key: 'papermc.plugin.api_version["{#PLUGIN.NAME}"]'
+              delay: '0'
+              history: 7d
+              trends: '0'
+              value_type: CHAR
+              description: 'Declared api-version for {#PLUGIN.NAME}. Empty when the plugin does not declare one. Unchanged values are discarded, with a daily heartbeat.'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - "$.plugins[?(@.name=='{#PLUGIN.NAME}')].api_version.first()"
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1d
+              master_item:
+                key: papermc.metrics
+              tags:
+                - tag: component
+                  value: plugin
+                - tag: component
+                  value: plugin-compat
+                - tag: plugin
+                  value: '{#PLUGIN.NAME}'
+            - uuid: 052c4e91933642cdbc77971765d66886
+              name: 'PaperMC plugin [{#PLUGIN.NAME}] API compatibility'
+              type: DEPENDENT
+              key: 'papermc.plugin.compatible["{#PLUGIN.NAME}"]'
+              delay: '0'
+              history: 7d
+              trends: 365d
+              value_type: FLOAT
+              description: '1 when {#PLUGIN.NAME} declares an API version no newer than the server, 0 when it is newer, and -1 when none is declared. Unchanged values are discarded, with a daily heartbeat.'
+              valuemap:
+                name: 'PaperMC plugin API compatibility'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - "$.plugins[?(@.name=='{#PLUGIN.NAME}')].compatible.first()"
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1d
+              master_item:
+                key: papermc.metrics
+              tags:
+                - tag: component
+                  value: plugin
+                - tag: component
+                  value: plugin-compat
+                - tag: plugin
+                  value: '{#PLUGIN.NAME}'
+            - uuid: a3c73d8486f64376b530f73e34c0fb9a
+              name: 'PaperMC plugin [{#PLUGIN.NAME}] dependencies'
+              type: DEPENDENT
+              key: 'papermc.plugin.depends["{#PLUGIN.NAME}"]'
+              delay: '0'
+              history: 7d
+              trends: '0'
+              value_type: TEXT
+              description: 'Hard dependency names for {#PLUGIN.NAME}, as a JSON array. Unchanged values are discarded, with a daily heartbeat.'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - "$.plugins[?(@.name=='{#PLUGIN.NAME}')].depends.first()"
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1d
+              master_item:
+                key: papermc.metrics
+              tags:
+                - tag: component
+                  value: plugin
+                - tag: component
+                  value: plugin-compat
+                - tag: plugin
+                  value: '{#PLUGIN.NAME}'
+            - uuid: 40725c27bb3c4dc4a2b28976443cf322
+              name: 'PaperMC plugin [{#PLUGIN.NAME}] file'
+              type: DEPENDENT
+              key: 'papermc.plugin.file["{#PLUGIN.NAME}"]'
+              delay: '0'
+              history: 7d
+              trends: '0'
+              value_type: CHAR
+              description: 'Jar file name for {#PLUGIN.NAME}, when the plugin class loader exposes it. Unchanged values are discarded, with a daily heartbeat.'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - "$.plugins[?(@.name=='{#PLUGIN.NAME}')].file.first()"
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1d
+              master_item:
+                key: papermc.metrics
+              tags:
+                - tag: component
+                  value: plugin
+                - tag: component
+                  value: plugin-compat
+                - tag: plugin
+                  value: '{#PLUGIN.NAME}'
           master_item:
             key: papermc.metrics
           preprocessing:
@@ -871,3 +1063,12 @@ zabbix_export:
               newvalue: Disabled
             - value: '1'
               newvalue: Enabled
+        - uuid: 00be0581d2ea44829122ae04475e8d89
+          name: 'PaperMC plugin API compatibility'
+          mappings:
+            - value: '1'
+              newvalue: Compatible
+            - value: '0'
+              newvalue: 'Newer than server'
+            - value: '-1'
+              newvalue: 'Not declared'

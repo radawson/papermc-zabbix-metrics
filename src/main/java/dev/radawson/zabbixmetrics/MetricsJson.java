@@ -81,9 +81,29 @@ public final class MetricsJson {
             stringField(json, "name", plugin.name(), true);
             stringField(json, "version", plugin.version(), false);
             boolField(json, "enabled", plugin.enabled(), false);
+            stringField(json, "api_version", plugin.apiVersion(), false);
+            json.append(",\"depends\":[");
+            boolean firstDependency = true;
+            for (String dependency : plugin.depends()) {
+                if (!firstDependency) {
+                    json.append(',');
+                }
+                firstDependency = false;
+                json.append(quote(dependency));
+            }
+            json.append(']');
+            stringField(json, "file", plugin.file(), false);
+            intField(json, "compatible", plugin.compatible(), false);
             json.append('}');
         }
         json.append(']');
+        MetricsSnapshot.ServerInfo server = snapshot.server();
+        json.append(",\"server\":{");
+        stringField(json, "software", server.software(), true);
+        stringField(json, "server_version", server.serverVersion(), false);
+        stringField(json, "mc_version", server.mcVersion(), false);
+        stringField(json, "api_version", server.apiVersion(), false);
+        json.append('}');
         json.append('}');
         return json.toString();
     }

@@ -1,5 +1,6 @@
 package dev.radawson.zabbixmetrics;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -19,7 +20,8 @@ public record MetricsSnapshot(
         int totalLoadedChunks,
         int totalEntities,
         JvmMetrics jvm,
-        List<PluginSample> plugins
+        List<PluginSample> plugins,
+        ServerInfo server
 ) {
     public MetricsSnapshot {
         status = status == null ? "ok" : status;
@@ -31,6 +33,7 @@ public record MetricsSnapshot(
         worlds = worlds == null ? List.of() : List.copyOf(worlds);
         jvm = jvm == null ? JvmMetrics.empty() : jvm;
         plugins = plugins == null ? List.of() : List.copyOf(plugins);
+        server = server == null ? ServerInfo.empty() : server;
     }
 
     public int pluginsTotal() {
@@ -66,12 +69,55 @@ public record MetricsSnapshot(
         }
     }
 
-    public record PluginSample(String name, String version, boolean enabled) {
+    public record ServerInfo(String software, String serverVersion, String mcVersion, String apiVersion) {
+        public ServerInfo {
+            software = software == null ? "" : software;
+            serverVersion = serverVersion == null ? "" : serverVersion;
+            mcVersion = mcVersion == null ? "" : mcVersion;
+            apiVersion = apiVersion == null ? "" : apiVersion;
+        }
+
+        public static ServerInfo empty() {
+            return new ServerInfo("", "", "", "");
+        }
+    }
+
+    public record PluginSample(
+            String name,
+            String version,
+            boolean enabled,
+            String apiVersion,
+            List<String> depends,
+            String file,
+            int compatible
+    ) {
+        public PluginSample(String name, String version, boolean enabled) {
+            this(name, version, enabled, "", List.of(), "", -1);
+        }
+
         public PluginSample {
             name = name == null ? "" : name;
             if (version == null || version.isBlank()) {
                 version = "";
             }
+            apiVersion = ApiVersions.declared(apiVersion);
+            depends = copyDepends(depends);
+            if (file == null || file.isBlank()) {
+                file = "";
+            }
+        }
+
+        private static List<String> copyDepends(List<String> depends) {
+            if (depends == null || depends.isEmpty()) {
+                return List.of();
+            }
+            ArrayList<String> names = new ArrayList<>(depends.size());
+            for (String dependency : depends) {
+                if (dependency != null && !dependency.isBlank()) {
+                    names.add(dependency);
+                }
+            }
+            return List.copyOf(names);
         }
     }
 }
