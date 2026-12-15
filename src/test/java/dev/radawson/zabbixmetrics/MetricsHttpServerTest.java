@@ -125,7 +125,8 @@ class MetricsHttpServerTest {
                 4,
                 2,
                 JvmMetrics.empty(),
-                List.of(new MetricsSnapshot.PluginSample("WorldEdit", "7.3.0", true))
+                List.of(new MetricsSnapshot.PluginSample("WorldEdit", "7.3.0", true)),
+                MetricsSnapshot.ServerInfo.empty()
         );
     }
 }

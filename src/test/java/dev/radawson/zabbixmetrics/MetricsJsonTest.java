@@ -62,9 +62,30 @@ class MetricsJsonTest {
         assertEquals("Essentials", plugins.get(0).getAsJsonObject().get("name").getAsString());
         assertEquals("2.21.0", plugins.get(0).getAsJsonObject().get("version").getAsString());
         assertTrue(plugins.get(0).getAsJsonObject().get("enabled").getAsBoolean());
+        assertEquals("1.21", plugins.get(0).getAsJsonObject().get("api_version").getAsString());
+        assertEquals("Vault", plugins.get(0).getAsJsonObject().getAsJsonArray("depends").get(0).getAsString());
+        assertEquals("EssentialsX.jar", plugins.get(0).getAsJsonObject().get("file").getAsString());
+        assertEquals(1, plugins.get(0).getAsJsonObject().get("compatible").getAsInt());
         assertEquals("a\"b\\c\n", plugins.get(1).getAsJsonObject().get("name").getAsString());
         assertEquals("1\t2", plugins.get(1).getAsJsonObject().get("version").getAsString());
         assertFalse(plugins.get(1).getAsJsonObject().get("enabled").getAsBoolean());
+        assertEquals("", plugins.get(1).getAsJsonObject().get("api_version").getAsString());
+        assertEquals("a\"b", plugins.get(1).getAsJsonObject().getAsJsonArray("depends").get(0).getAsString());
+        assertEquals("", plugins.get(1).getAsJsonObject().get("file").getAsString());
+        assertEquals(-1, plugins.get(1).getAsJsonObject().get("compatible").getAsInt());
+        assertEquals(
+                List.of("name", "version", "enabled", "api_version", "depends", "file", "compatible"),
+                new ArrayList<>(plugins.get(0).getAsJsonObject().keySet())
+        );
+        JsonObject server = root.getAsJsonObject("server");
+        assertEquals("Paper", server.get("software").getAsString());
+        assertEquals("26.3-273-main@a1b2c3d (2026-12-01T00:00:00Z)", server.get("server_version").getAsString());
+        assertEquals("1.21.11", server.get("mc_version").getAsString());
+        assertEquals("26.3", server.get("api_version").getAsString());
+        assertEquals(
+                List.of("software", "server_version", "mc_version", "api_version"),
+                new ArrayList<>(server.keySet())
+        );
         assertTrue(json.contains("\"enabled\":true"));
         assertTrue(json.contains("\"enabled\":false"));
         assertFalse(json.contains("\"enabled\":\"true\""));
@@ -94,7 +115,8 @@ class MetricsJsonTest {
                         "plugins_total",
                         "plugins_enabled",
                         "plugins_disabled",
-                        "plugins"
+                        "plugins",
+                        "server"
                 ),
                 new ArrayList<>(root.keySet())
         );
@@ -110,6 +132,8 @@ class MetricsJsonTest {
         assertTrue(json.indexOf("\"plugins_total\"") < json.indexOf("\"plugins_enabled\""));
         assertTrue(json.indexOf("\"plugins_enabled\"") < json.indexOf("\"plugins_disabled\""));
         assertTrue(json.indexOf("\"plugins_disabled\"") < json.indexOf("\"plugins\":"));
+        assertTrue(json.indexOf("\"plugins\":") < json.indexOf("\"server\":"));
+        assertEquals("26.3", root.getAsJsonObject("server").get("api_version").getAsString());
     }
 
     @Test
@@ -127,7 +151,8 @@ class MetricsJsonTest {
                 0,
                 0,
                 JvmMetrics.empty(),
-                List.of()
+                List.of(),
+                null
         );
         String json = MetricsJson.toJson(snapshot);
         JsonObject tps = JsonParser.parseString(json).getAsJsonObject().getAsJsonObject("tps");
@@ -141,6 +166,11 @@ class MetricsJsonTest {
         assertEquals(0, JsonParser.parseString(json).getAsJsonObject().get("plugins_enabled").getAsInt());
         assertEquals(0, JsonParser.parseString(json).getAsJsonObject().get("plugins_disabled").getAsInt());
         assertTrue(json.contains("\"plugins\":[]"));
+        JsonObject server = JsonParser.parseString(json).getAsJsonObject().getAsJsonObject("server");
+        assertEquals("", server.get("software").getAsString());
+        assertEquals("", server.get("server_version").getAsString());
+        assertEquals("", server.get("mc_version").getAsString());
+        assertEquals("", server.get("api_version").getAsString());
     }
 
     private static MetricsSnapshot sample() {
@@ -170,8 +200,18 @@ class MetricsJsonTest {
                         List.of(new JvmMetrics.Gc("G1 Young", 7L, 12L), new JvmMetrics.Gc("G1 Old", 2L, 18L))
                 ),
                 List.of(
-                        new MetricsSnapshot.PluginSample("Essentials", "2.21.0", true),
-                        new MetricsSnapshot.PluginSample("a\"b\\c\n", "1\t2", false)
+                        new MetricsSnapshot.PluginSample(
+                                "Essentials", "2.21.0", true, "1.21", List.of("Vault"), "EssentialsX.jar", 1
+                        ),
+                        new MetricsSnapshot.PluginSample(
+                                "a\"b\\c\n", "1\t2", false, " none ", List.of("a\"b", " "), "", -1
+                        )
+                ),
+                new MetricsSnapshot.ServerInfo(
+                        "Paper",
+                        "26.3-273-main@a1b2c3d (2026-12-01T00:00:00Z)",
+                        "1.21.11",
+                        "26.3"
                 )
         );
     }
